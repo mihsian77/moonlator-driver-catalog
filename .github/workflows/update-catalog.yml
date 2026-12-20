@@ -1,0 +1,66 @@
+name: Update driver catalog
+
+on:
+  schedule:
+    # Daily at 04:17 UTC (12:17 Beijing).
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: driver-catalog
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache driver downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: emubox-driver-cache-${{ github.run_id }}
+          restore-keys: |
+            emubox-driver-cache-
+
+      - name: Resolve Emubox main commit
+        id: source
+        run: echo "sha=$(git ls-remote https://github.com/mihsian77/Emubox.git refs/heads/main | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Regenerate catalog
+        env:
+          GITHUB_TOKEN: ${{ secrets.CATALOG_GITHUB_TOKEN }}
+        run: |
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "::error::Missing repository secret CATALOG_GITHUB_TOKEN (read-only public GitHub token is enough for release API calls)."
+            exit 1
+          fi
+          python3 tools/gen_emubox_drivers.py \
+            --registry https://raw.githubusercontent.com/mihsian77/Emubox/main/data/driver-registry.json \
+            --profiles https://raw.githubusercontent.com/mihsian77/Emubox/main/app/src/main/assets/source-profiles.json \
+            --source-commit "${{ steps.source.outputs.sha }}" \
+            --skip-ids-file data/skip-source-ids.json \
+            --cache .cache \
+            --out data/emubox-drivers.json \
+            --profiles-out data/source-profiles.json \
+            --manifest data/catalog.json
+
+      - name: Commit catalog changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "Catalog is up to date."
+            exit 0
+          fi
+          git commit -m "chore(catalog): 更新 Emubox 驱动目录"
+          git push

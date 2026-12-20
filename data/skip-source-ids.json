@@ -1,0 +1,18 @@
+{
+ "description": "Emubox source ids already bundled in moonlator's assets/panvk-drivers.json; skipped to avoid duplicate entries.",
+ "sourceIds": [
+  "dkdndje-g720",
+  "faux123-pixel7",
+  "faux123-rp4pro",
+  "fristoner-g57",
+  "guna-panvk-kbase",
+  "jimvulkan-panvk",
+  "koadzba-droid",
+  "luke-g52",
+  "malisx2",
+  "minegraph-panvk",
+  "noysz-g99",
+  "panvk-kirin990",
+  "wonderkast-g720"
+ ]
+}
