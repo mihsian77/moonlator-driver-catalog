@@ -1,21 +1,21 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-29T12:34:49Z",
+ "generatedAt": "2026-12-30T11:53:53Z",
  "source": {
   "repository": "mihsian77/Emubox",
   "registryPath": "data/driver-registry.json",
-  "registryCommit": "e479e7178d11562602fd064287e537387f954ea8",
-  "registryUpdatedAt": "2026-12-29T02:07:05Z"
+  "registryCommit": "4624baae26ad39abddc4f0a20af98d0addc10c9a",
+  "registryUpdatedAt": "2026-12-29T23:56:48Z"
  },
  "drivers": {
   "path": "emubox-drivers.json",
-  "entries": 42,
-  "sha256": "69f3d33397b17f7fea64f7480ead6f449203453253bc8fb24b817b110b69c805",
-  "generatedAt": "2026-12-29T12:34:49Z",
-  "sourceUpdatedAt": "2026-12-29T02:07:05Z"
+  "entries": 47,
+  "sha256": "c7199433daa3d8eed22d7341df62cbf877f41d7b03981d7229014aa6ab7f3f95",
+  "generatedAt": "2026-12-30T11:53:53Z",
+  "sourceUpdatedAt": "2026-12-29T23:56:48Z"
  },
  "profiles": {
   "path": "source-profiles.json",
-  "sha256": "d42c32bf6d90607bb06c4c32f31f9a320df37742a7122c6682cbb675aec5084e"
+  "sha256": "9dfd27e4207b09f438e53ae6a582a4d39ea91b9c8251bbec58093eb8200aa7a9"
  }
 }
