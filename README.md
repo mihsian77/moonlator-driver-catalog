@@ -10,7 +10,7 @@ moonlator 的远程驱动目录。内容由 `mihsian77/Emubox` 的 `data/driver-
 
 ## 更新方式
 
-GitHub Actions 每天定时（04:17 UTC）运行，也可手动触发 `Update driver catalog` 工作流。脚本从 Emubox 读取注册表和来源说明，抓取最新 release 资产并校验包内 `meta.json` / 库名；数据没有变化时不产生提交。
+GitHub Actions 每天定时（04:17 UTC）运行，也可手动触发 `Update driver catalog` 工作流。脚本从 Emubox 读取注册表和来源说明，抓取最新 release 资产并校验包内 `meta.json`、库名和主库类型；OpenGL 库、链接 glibc 的非 Android 包会被跳过，相同 SHA-256 的包只保留一个来源。数据没有变化时不产生提交。
 
 首次启用前需要在仓库 Secrets 添加 `CATALOG_GITHUB_TOKEN`：只读公开仓库权限的 GitHub token，用于查询各仓库的 release API。未配置时工作流会直接报错退出。
 

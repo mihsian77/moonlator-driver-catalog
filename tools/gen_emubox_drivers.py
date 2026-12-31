@@ -4,8 +4,9 @@
 Emubox lists driver *sources* (repo + GPU vendor/arch/model metadata + release filters);
 moonlator needs installable *packages* (direct asset URL + SHA-256 + meta.json fields).
 For every installable source this script picks the newest release that has a compatible
-Android driver package, downloads it, verifies the archive against GitHub's digest and the
-package's meta.json, and records the result.
+Android driver package, downloads it, verifies the archive against GitHub's digest and
+the package's meta.json, rejects OpenGL or glibc-linked libraries that are not
+AdrenoTools packages, and records the result.
 
     GITHUB_TOKEN=... python3 tools/gen_emubox_drivers.py --registry ../Emubox/data/driver-registry.json
 
@@ -174,6 +175,23 @@ def download(url, path):
         os.replace(path + '.part', path)
 
 
+def starts_with_elf(z, name):
+    with z.open(name) as f:
+        return f.read(4) == b'\x7fELF'
+
+
+def contains_ascii(z, name, needle):
+    tail = b''
+    with z.open(name) as f:
+        while True:
+            chunk = f.read(1 << 20)
+            if not chunk:
+                return False
+            if needle in tail + chunk:
+                return True
+            tail = chunk[-(len(needle) - 1):]
+
+
 def read_package(path):
     """Returns (ok, meta, problems). Mirrors what AdrenotoolsManager.installDriver accepts."""
     try:
@@ -189,13 +207,22 @@ def read_package(path):
             meta = json.loads(z.read(meta_paths[0]))
         except Exception as e:
             return False, {}, ['meta.json is not valid JSON: %s' % e]
-    library = (meta.get('libraryName') or '').strip()
-    if not library:
-        return False, meta, ['meta.json has no libraryName']
-    base = os.path.dirname(meta_paths[0])
-    wanted = os.path.join(base, library) if base else library
-    if wanted not in names and library not in names:
-        return False, meta, ['libraryName %s is not in the package' % library]
+        library = (meta.get('libraryName') or '').strip()
+        if not library:
+            return False, meta, ['meta.json has no libraryName']
+        base = os.path.dirname(meta_paths[0])
+        wanted = os.path.join(base, library) if base else library
+        if wanted not in names and library not in names:
+            return False, meta, ['libraryName %s is not in the package' % library]
+        actual = wanted if wanted in names else library
+        base_name = os.path.basename(actual).lower()
+        open_gl = (base_name == 'libgl.so' or base_name.startswith('libgl.so.')
+                   or base_name.startswith('libgl_') or base_name.startswith('libegl')
+                   or base_name.startswith('libgles') or base_name.startswith('libgallium'))
+        if open_gl:
+            return False, meta, ['not an Android AdrenoTools driver (OpenGL library: %s)' % os.path.basename(actual)]
+        if starts_with_elf(z, actual) and contains_ascii(z, actual, b'libc.so.6'):
+            return False, meta, ['not an Android AdrenoTools driver (Linux/glibc runtime library)']
     return True, meta, []
 
 
@@ -344,7 +371,7 @@ def main():
         if probs:
             print('  ! %s: %s' % (sid + ('/' + arch if arch else ''), '; '.join(probs)))
         if not res:
-            skipped.append((sid + ('/' + arch if arch else ''), 'no installable package (meta.json/libraryName check failed)'))
+            skipped.append((sid + ('/' + arch if arch else ''), 'no installable package (package validation failed)'))
             continue
         item = res[0]
         asset = item['asset']
@@ -385,18 +412,36 @@ def main():
         })
 
     # Arch variants can resolve to the same archive (Banner serves one zip for 6xx and 7xx).
-    # Merge them so the runtime catalog has a single installable entry with the union of GPU metadata.
-    merged, by_url = [], {}
+    # Different Emubox sources can also point at byte-identical packages (same sha256); keep one
+    # installable entry so apps that reject duplicate driver names do not see the same driver twice.
+    def merge_metadata(keep, other):
+        keep['gpuArch'] = sorted(set(keep['gpuArch']) | set(other['gpuArch']))
+        keep['gpuModels'] = sorted(set(keep['gpuModels']) | set(other['gpuModels']))
+        keep['stars'] = max(keep.get('stars') or 0, other.get('stars') or 0)
+        keep['name'] = re.sub(r' \([^()]+\)$', '', keep['name'])
+
+    merged, by_url, by_sha = [], {}, {}
     for e in entries:
-        prev = by_url.get(e['url'])
+        prev = by_url.get(e['url']) or by_sha.get(e['sha256'])
         if prev is None:
             by_url[e['url']] = e
+            by_sha[e['sha256']] = e
             merged.append(e)
             continue
-        prev['gpuArch'] = sorted(set(prev['gpuArch']) | set(e['gpuArch']))
-        prev['gpuModels'] = sorted(set(prev['gpuModels']) | set(e['gpuModels']))
-        prev['stars'] = max(prev.get('stars') or 0, e.get('stars') or 0)
-        prev['name'] = re.sub(r' \([^()]+\)$', '', prev['name'])
+        same_url = e['url'] == prev['url']
+        if not same_url and (e.get('stars') or 0) > (prev.get('stars') or 0):
+            merge_metadata(e, prev)
+            merged[merged.index(prev)] = e
+            by_url.pop(prev['url'], None)
+            by_url[e['url']] = e
+            by_sha[e['sha256']] = e
+            skipped.append((prev['id'], 'duplicate package of %s (same sha256)' % e['id']))
+            continue
+        if not same_url:
+            skipped.append((e['id'], 'duplicate package of %s (same sha256)' % prev['id']))
+        merge_metadata(prev, e)
+        by_url.setdefault(e['url'], prev)
+        by_sha.setdefault(e['sha256'], prev)
     entries = merged
 
     entries.sort(key=lambda e: (e['gpuVendor'], e['sourceId'], e['id']))
